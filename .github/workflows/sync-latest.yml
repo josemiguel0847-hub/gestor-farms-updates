@@ -1,0 +1,25 @@
+# Depois de o Dono aprovar uma atualização na app, marca essa versão como «latest» no GitHub
+# (as versões até à 1.7.3 ainda procuram a «latest»; da 1.8.0 em diante a app pergunta ao Supabase).
+name: Sincronizar versão aprovada
+on:
+  schedule: [{ cron: '*/15 * * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Marcar a versão aprovada como latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SB_URL: https://vgiqeodacznqesffwutk.supabase.co
+          SB_KEY: sb_publishable_VbZAmYFyFO0sf3ey8T9RpQ_njgSMluo
+        run: |
+          V=$(curl -fsS -X POST "$SB_URL/rest/v1/rpc/release_target" -H "apikey: $SB_KEY" -H "Content-Type: application/json" -d '{}' | tr -d '"')
+          echo "Aprovada: $V"
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "versão inválida"; exit 1; }
+          CUR=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
+          if [ "$CUR" = "v$V" ]; then echo "Já está como latest."; exit 0; fi
+          gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null || { echo "Release v$V não existe"; exit 0; }
+          gh release edit "v$V" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          echo "v$V marcada como latest."
